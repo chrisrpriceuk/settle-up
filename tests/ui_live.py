@@ -97,6 +97,12 @@ async def main(root):
 
         # 1. adding an expense is instant
         await pg.click('nav [data-tab=add]'); await pg.fill('#amt', '30'); await pg.fill('#desc', 'Pizza')
+        check('date starts blank on a new entry', await pg.input_value('#date') == '')
+        await pg.click('button[type=submit]')
+        check('no date: refused with a clear message', 'tap Today' in await pg.inner_text('#view .err') and await pg.input_value('#amt') == '30')
+        await pg.click('#todayBtn')
+        today = await pg.evaluate("new Date().toLocaleDateString('en-CA')")
+        check('Today button fills in the current date and keeps the rest', await pg.input_value('#date') == today and await pg.input_value('#desc') == 'Pizza')
         t0 = time.time(); await pg.click('button[type=submit]'); await pg.wait_for_selector('.toast')
         dt = time.time() - t0
         check('add confirms instantly (<0.5s, server takes 1.5s)', dt < 0.5, f'{dt:.2f}s')
@@ -106,6 +112,12 @@ async def main(root):
         check('server has not got it yet', not any(r['description'] == 'Pizza' for r in S.rows))
         await pg.wait_for_function("document.querySelector('#sync').textContent.indexOf('Saving')<0", timeout=8000)
         check('server received exactly one add', sum(1 for r in S.rows if r['description'] == 'Pizza') == 1)
+        check('server stored the chosen date', [r['date'] for r in S.rows if r['description'] == 'Pizza'] == [today])
+        await pg.click('nav [data-tab=add]')
+        check('date is blank again for the next entry', await pg.input_value('#date') == '')
+        await pg.click('nav [data-tab=history]'); await pg.click('.item:has-text("Seed shop")'); await pg.click('dialog >> text=Edit')
+        check('editing keeps the original date', await pg.input_value('#date') == '2026-11-01')
+        await pg.click('#view >> text=Cancel'); await pg.click('nav [data-tab=home]')
 
         # 2. settle up is instant and zeroes the balance
         await pg.click('text=Settle up Main'); await pg.wait_for_selector('dialog[open]')
@@ -117,7 +129,7 @@ async def main(root):
 
         # 2b. typing while the previous item is still saving must not lose focus or characters
         idle = "document.querySelector('#sync').textContent.indexOf('Saving')<0"
-        await pg.click('nav [data-tab=add]'); await pg.fill('#amt', '1'); await pg.fill('#desc', 'Tea')
+        await pg.click('nav [data-tab=add]'); await pg.fill('#amt', '1'); await pg.fill('#desc', 'Tea'); await pg.click('#todayBtn')
         await pg.click('button.chip:text-is("0%")')                      # personal item: no effect on balances
         await pg.click('button[type=submit]'); await pg.wait_for_selector('.toast')
         check('previous item is still saving when the next one is started', 'Saving' in await pg.inner_text('#sync'))
@@ -130,7 +142,7 @@ async def main(root):
 
         # 3. offline: entry kept, flagged, then syncs on reconnect without duplicating
         S.online = False
-        await pg.click('nav [data-tab=add]'); await pg.fill('#amt', '12'); await pg.fill('#desc', 'Offline coffee'); await pg.click('button[type=submit]')
+        await pg.click('nav [data-tab=add]'); await pg.fill('#amt', '12'); await pg.fill('#desc', 'Offline coffee'); await pg.click('#todayBtn'); await pg.click('button[type=submit]')
         await pg.wait_for_function("document.querySelector('#sync').textContent.indexOf('waiting')>=0", timeout=8000)
         check('flags waiting to sync when offline', True)
         await pg.click('nav [data-tab=history]')
@@ -145,7 +157,7 @@ async def main(root):
 
         # 4. reply lost after the server saved: the retry must not double-add
         S.drop_response_once = True
-        await pg.click('nav [data-tab=add]'); await pg.fill('#amt', '5'); await pg.fill('#desc', 'Lost reply'); await pg.click('button[type=submit]')
+        await pg.click('nav [data-tab=add]'); await pg.fill('#amt', '5'); await pg.fill('#desc', 'Lost reply'); await pg.click('#todayBtn'); await pg.click('button[type=submit]')
         await pg.wait_for_function("document.querySelector('#sync').textContent.indexOf('waiting')>=0", timeout=8000)
         await pg.evaluate("window.dispatchEvent(new Event('online'))")
         await pg.wait_for_function("document.querySelector('#sync').textContent.trim()===''", timeout=10000)

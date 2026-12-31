@@ -85,6 +85,8 @@ label.f{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:1
 .amount.sm input{font-size:20px;padding:7px 0;text-align:right;font-weight:600}
 .m.bad{color:var(--neg)!important}
 .err{color:var(--neg);font-size:14px;margin-top:10px;min-height:20px}
+/* iPhones shrink an empty date box, so hold its height */
+#date{flex:1;min-width:0;min-height:52px}
 .pct{width:84px;margin-left:8px;padding:9px 10px;font-size:15px;text-align:center}
 /* tabs */
 nav{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px 10px calc(env(safe-area-inset-bottom) + 6px)}
@@ -460,7 +462,7 @@ function viewHistory() {
 
 /* ───── add / edit ───── */
 function newForm(pot) {
-  return { id: uuid(), amount: '', description: '', paid_by: S.me, pct: 50, customPct: false, pot: pot || orderedPots()[0], date: today(), editing: null, error: '' };
+  return { id: uuid(), amount: '', description: '', paid_by: S.me, pct: 50, customPct: false, pot: pot || orderedPots()[0], date: '', editing: null, error: '' };
 }
 function viewAdd() {
   if (!form) form = newForm();
@@ -501,7 +503,9 @@ function viewAdd() {
     h('div', { class: 'chips' }, orderedPots().map(p => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(f.pot === p), onclick: () => { f.pot = p; viewReplace(); } }, p)),
       h('button', { type: 'button', class: 'chip', onclick: newPotSheet }, '+ New pot')),
     h('label', { class: 'f', for: 'date' }, 'Date'),
-    h('input', { id: 'date', class: 'field', type: 'date', value: f.date, max: today(), onchange: (e) => { f.date = e.target.value; } }),
+    h('div', { class: 'row' },
+      h('input', { id: 'date', class: 'field', type: 'date', value: f.date, max: today(), onchange: (e) => { f.date = e.target.value; } }),
+      h('button', { id: 'todayBtn', type: 'button', class: 'chip', onclick: () => { f.date = today(); $('#date').value = f.date; } }, 'Today')),
     errEl,
     h('button', { class: 'btn primary block', type: 'submit', style: 'margin-top:8px;padding:15px' }, f.editing ? 'Save changes' : 'Add expense'));
   updatePreview();
@@ -533,7 +537,7 @@ function submitForm() {
     paid_by: f.paid_by, other_share_pct: f.pct, pot: f.pot,
   };
   const bad = L.validate(entry, S.users.map(u => u.email));
-  if (bad) { setErr(bad); return; }
+  if (bad) { setErr(bad === 'Bad date' ? 'Pick a date, or tap Today' : bad); return; }
   if (new Date(entry.date + 'T12:00:00') > new Date(Date.now() + 864e5)) { setErr('That date is in the future'); return; }
   setErr('');
   const editing = f.editing;
@@ -708,7 +712,7 @@ async function siteSig() {
   return hash(await get('index.html')) + '|' + hash(await get('ledger.js'));
 }
 function safeToReload() {
-  return !flushing && !outbox.length && $('#sheet').open === false && (tab !== 'add' || !form || (!form.amount && !form.description));
+  return !flushing && !outbox.length && $('#sheet').open === false && (tab !== 'add' || !form || (!form.amount && !form.description && !form.date));
 }
 async function checkForUpdate() {
   if (!location.protocol.startsWith('http') || updateShown || document.hidden || !navigator.onLine) return;
